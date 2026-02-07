@@ -19,5 +19,5 @@ class User(Base):
     is_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
 
     master: Mapped[Optional["Master"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="user", uselist=False, lazy="selectin"
+        back_populates="user", uselist=False
     )

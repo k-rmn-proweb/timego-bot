@@ -59,5 +59,5 @@ class Booking(Base):
     client: Mapped["User"] = relationship(lazy="selectin")  # type: ignore[name-defined]  # noqa: F821
     service: Mapped["Service"] = relationship(lazy="selectin")  # type: ignore[name-defined]  # noqa: F821
     payments: Mapped[list["Payment"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="booking", lazy="selectin"
+        back_populates="booking"
     )

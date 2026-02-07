@@ -148,6 +148,7 @@ def _slot_overlaps_booking(
     slot: TimeSlot,
     booking_start: dt.time,
     booking_end: dt.time,
+    is_overnight: bool,
 ) -> bool:
     """Check if a slot overlaps with an existing booking."""
     s_start = _time_to_minutes(slot.start)
@@ -161,33 +162,29 @@ def _slot_overlaps_booking(
     if b_end <= b_start:
         b_end += 24 * 60
 
+    # If working hours are overnight and times are before noon, normalize to >24h
+    if is_overnight:
+        noon = _time_to_minutes(dt.time(12, 0))
+        if s_start < noon:
+            s_start += 24 * 60
+            s_end += 24 * 60
+        if b_start < noon:
+            b_start += 24 * 60
+            b_end += 24 * 60
+
     return s_start < b_end and s_end > b_start
 
 
-async def get_available_slots(
-    session: AsyncSession,
-    master_id: int,
-    service_id: int,
-    target_date: dt.date,
+def _compute_slots_for_date(
+    working: WorkingHours,
     duration_minutes: int,
+    bookings: list[tuple[dt.time, dt.time, int]],
     exclude_booking_id: int | None = None,
 ) -> list[dt.time]:
-    """
-    Compute available booking start times for a master/service/date.
+    """Pure computation of available slots for a date (no DB access).
 
-    Algorithm:
-    1. Get working hours for target date (template + exceptions)
-    2. If no working hours → return []
-    3. Generate all possible start times with the service duration
-    4. Remove slots that overlap with breaks
-    5. Remove slots that overlap with existing bookings
-    6. Return available start times
+    ``bookings`` is a list of (start_time, end_time, booking_id) tuples.
     """
-    working = await get_working_hours_for_date(session, master_id, target_date)
-    if working is None:
-        return []
-
-    # Generate slots with step = service duration (no overlapping slots)
     all_slots = _generate_all_slots(working, duration_minutes, step=duration_minutes)
 
     # Filter out slots overlapping breaks
@@ -201,24 +198,40 @@ async def get_available_slots(
         if not overlaps:
             after_breaks.append(slot)
 
-    # Get existing bookings for this date
-    booking_repo = BookingRepository(session)
-    bookings = await booking_repo.get_active_for_date(master_id, target_date)
-
     # Filter out slots overlapping existing bookings
     available: list[TimeSlot] = []
     for slot in after_breaks:
         overlaps = False
-        for booking in bookings:
-            if exclude_booking_id and booking.id == exclude_booking_id:
+        for b_start, b_end, b_id in bookings:
+            if exclude_booking_id and b_id == exclude_booking_id:
                 continue
-            if _slot_overlaps_booking(slot, booking.start_time, booking.end_time):
+            if _slot_overlaps_booking(slot, b_start, b_end, working.is_overnight):
                 overlaps = True
                 break
         if not overlaps:
             available.append(slot)
 
     return [slot.start for slot in available]
+
+
+async def get_available_slots(
+    session: AsyncSession,
+    master_id: int,
+    service_id: int,
+    target_date: dt.date,
+    duration_minutes: int,
+    exclude_booking_id: int | None = None,
+) -> list[dt.time]:
+    """Compute available booking start times for a master/service/date."""
+    working = await get_working_hours_for_date(session, master_id, target_date)
+    if working is None:
+        return []
+
+    booking_repo = BookingRepository(session)
+    bookings_raw = await booking_repo.get_active_for_date(master_id, target_date)
+    bookings = [(b.start_time, b.end_time, b.id) for b in bookings_raw]
+
+    return _compute_slots_for_date(working, duration_minutes, bookings, exclude_booking_id)
 
 
 async def get_available_dates(
@@ -229,15 +242,70 @@ async def get_available_dates(
     days_ahead: int = 14,
     exclude_booking_id: int | None = None,
 ) -> set[dt.date]:
-    """Get dates that have at least one available slot in the next N days."""
-    today = today_uz()
-    available_dates: set[dt.date] = set()
+    """Get dates that have at least one available slot in the next N days.
 
+    Uses batch loading: 3 DB queries instead of 4×N.
+    """
+    from collections import defaultdict
+
+    today = today_uz()
+    date_from = today + dt.timedelta(days=1)
+    date_to = today + dt.timedelta(days=days_ahead)
+
+    # Batch load: 3 queries total
+    schedule_repo = ScheduleRepository(session)
+    exception_repo = ScheduleExceptionRepository(session)
+    booking_repo = BookingRepository(session)
+
+    templates = await schedule_repo.get_weekly_schedule(master_id)
+    exceptions = await exception_repo.get_range(master_id, date_from, date_to)
+    bookings_raw = await booking_repo.get_active_for_range(master_id, date_from, date_to)
+
+    # Build lookup structures
+    template_by_dow: dict[int, WorkingHours] = {}
+    for t in templates:
+        if t.is_working:
+            breaks = [(b.start_time, b.end_time) for b in t.breaks]
+            is_overnight = t.end_time < t.start_time
+            template_by_dow[t.day_of_week] = WorkingHours(
+                start=t.start_time, end=t.end_time,
+                breaks=breaks, is_overnight=is_overnight,
+            )
+
+    exception_by_date: dict[dt.date, WorkingHours | None] = {}
+    for exc in exceptions:
+        if exc.is_day_off:
+            exception_by_date[exc.exception_date] = None
+        elif exc.start_time and exc.end_time:
+            is_overnight = exc.end_time < exc.start_time
+            exception_by_date[exc.exception_date] = WorkingHours(
+                start=exc.start_time, end=exc.end_time,
+                breaks=[], is_overnight=is_overnight,
+            )
+        else:
+            exception_by_date[exc.exception_date] = None
+
+    bookings_by_date: dict[dt.date, list[tuple[dt.time, dt.time, int]]] = defaultdict(list)
+    for b in bookings_raw:
+        bookings_by_date[b.booking_date].append((b.start_time, b.end_time, b.id))
+
+    # Pure computation loop — no DB calls
+    available_dates: set[dt.date] = set()
     for i in range(1, days_ahead + 1):
         target_date = today + dt.timedelta(days=i)
-        slots = await get_available_slots(
-            session, master_id, service_id, target_date, duration_minutes,
-            exclude_booking_id=exclude_booking_id,
+
+        # Resolve working hours: exception overrides template
+        if target_date in exception_by_date:
+            working = exception_by_date[target_date]
+        else:
+            working = template_by_dow.get(target_date.weekday())
+
+        if working is None:
+            continue
+
+        bookings = bookings_by_date.get(target_date, [])
+        slots = _compute_slots_for_date(
+            working, duration_minutes, bookings, exclude_booking_id,
         )
         if slots:
             available_dates.add(target_date)

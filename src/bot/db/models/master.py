@@ -31,14 +31,14 @@ class Master(Base):
         back_populates="master", lazy="selectin"
     )
     schedule_templates: Mapped[list["ScheduleTemplate"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="master", lazy="selectin"
+        back_populates="master"
     )
     schedule_exceptions: Mapped[list["ScheduleException"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="master", lazy="selectin"
+        back_populates="master"
     )
     bookings: Mapped[list["Booking"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="master", lazy="selectin"
+        back_populates="master"
     )
     subscriptions: Mapped[list["Subscription"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        back_populates="master", lazy="selectin"
+        back_populates="master"
     )

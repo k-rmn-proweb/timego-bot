@@ -4,6 +4,7 @@ import datetime as dt
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import logging
@@ -283,18 +284,27 @@ async def confirm_booking(
     has_deposit = deposit_snapshot and deposit_snapshot > 0
     status = BookingStatus.PENDING_PAYMENT if has_deposit else BookingStatus.CONFIRMED
 
-    booking = await booking_repo.create_booking(
-        master_id=master_id,  # type: ignore[arg-type]
-        client_user_id=user.id,
-        service_id=service_id,  # type: ignore[arg-type]
-        booking_date=booking_date,
-        start_time=start_time,
-        end_time=end_time,
-        price_snapshot=data.get("price"),
-        deposit_snapshot=deposit_snapshot,
-        client_note=data.get("client_note"),
-        status=status,
-    )
+    try:
+        booking = await booking_repo.create_booking(
+            master_id=master_id,  # type: ignore[arg-type]
+            client_user_id=user.id,
+            service_id=service_id,  # type: ignore[arg-type]
+            booking_date=booking_date,
+            start_time=start_time,
+            end_time=end_time,
+            price_snapshot=data.get("price"),
+            deposit_snapshot=deposit_snapshot,
+            client_note=data.get("client_note"),
+            status=status,
+        )
+    except IntegrityError:
+        await session.rollback()
+        await callback.answer(
+            "К сожалению, это время уже занято. Попробуйте другое.",
+            show_alert=True,
+        )
+        await state.clear()
+        return
 
     await state.clear()
 

@@ -34,6 +34,25 @@ class BookingRepository(BaseRepository[Booking]):
         )
         return list(result.scalars().all())
 
+    async def get_active_for_range(
+        self, master_id: int, date_from: dt.date, date_to: dt.date
+    ) -> list[Booking]:
+        """Get confirmed/pending bookings for a date range."""
+        active_statuses = [
+            BookingStatus.CONFIRMED,
+            BookingStatus.IN_PROGRESS,
+            BookingStatus.PENDING_PAYMENT,
+        ]
+        result = await self.session.execute(
+            select(Booking).where(
+                Booking.master_id == master_id,
+                Booking.booking_date >= date_from,
+                Booking.booking_date <= date_to,
+                Booking.status.in_(active_statuses),
+            )
+        )
+        return list(result.scalars().all())
+
     async def get_master_bookings(
         self,
         master_id: int,
