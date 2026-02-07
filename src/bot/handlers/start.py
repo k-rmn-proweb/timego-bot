@@ -17,6 +17,7 @@ from src.bot.keyboards.common import rejected_retry_keyboard, role_selection_key
 from src.bot.keyboards.master import master_main_menu
 from src.bot.states.master import MasterOnboarding
 from src.bot.utils.deep_link import parse_deep_link
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 router = Router()
@@ -27,8 +28,8 @@ def _format_location(master: Master) -> str:
         return ""
     if master.latitude and master.longitude:
         map_link = f"https://yandex.uz/maps/?pt={master.longitude},{master.latitude}&z=16"
-        return f'📍 <a href="{map_link}">{master.location}</a>\n'
-    return f"📍 {master.location}\n"
+        return f'📍 <a href="{map_link}">{escape_html(master.location)}</a>\n'
+    return f"📍 {escape_html(master.location)}\n"
 
 
 @router.message(CommandStart(deep_link=True))
@@ -67,8 +68,8 @@ async def cmd_start_deep_link(
             if not service_list:
                 location_line = _format_location(master)
                 text = (
-                    f"<b>{master.display_name}</b>\n"
-                    f"{master.description or ''}\n"
+                    f"<b>{escape_html(master.display_name)}</b>\n"
+                    f"{escape_html(master.description) or ''}\n"
                     f"{location_line}\n"
                     "У мастера пока нет доступных услуг."
                 )
@@ -93,8 +94,8 @@ async def cmd_start_deep_link(
             kb = services_keyboard(services_data, master.id)
             location_line = _format_location(master)
             text = (
-                f"<b>{master.display_name}</b>\n"
-                f"{master.description or ''}\n"
+                f"<b>{escape_html(master.display_name)}</b>\n"
+                f"{escape_html(master.description) or ''}\n"
                 f"{location_line}\n"
                 "Выберите услугу для записи:"
             )
@@ -150,7 +151,7 @@ async def cmd_start(message: Message, session: AsyncSession) -> None:
                 )
                 return
             await message.answer(
-                f"С возвращением, <b>{master.display_name}</b>!",
+                f"С возвращением, <b>{escape_html(master.display_name)}</b>!",
                 reply_markup=master_main_menu(),
             )
             return
@@ -199,7 +200,7 @@ async def role_master(
             await callback.answer()
             return
         await callback.message.edit_text(  # type: ignore[union-attr]
-            f"Вы уже зарегистрированы как мастер, <b>{master.display_name}</b>!",
+            f"Вы уже зарегистрированы как мастер, <b>{escape_html(master.display_name)}</b>!",
             reply_markup=master_main_menu(),
         )
         await callback.answer()

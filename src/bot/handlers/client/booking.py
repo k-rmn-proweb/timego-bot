@@ -22,6 +22,7 @@ from src.bot.keyboards.client import (
 )
 from src.bot.services.slot_calculator import get_available_dates, get_available_slots
 from src.bot.states.client import ClientBooking
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ async def choose_service(
         except Exception:
             pass
         await callback.message.answer(  # type: ignore[union-attr]
-            f"К сожалению, для услуги <b>{service.name}</b> нет свободных дат "
+            f"К сожалению, для услуги <b>{escape_html(service.name)}</b> нет свободных дат "
             f"в ближайшие 14 дней."
         )
         await state.clear()
@@ -83,7 +84,7 @@ async def choose_service(
     except Exception:
         pass
     await callback.message.answer(  # type: ignore[union-attr]
-        f"Услуга: <b>{service.name}</b> ({service.duration_minutes} мин)\n\n"
+        f"Услуга: <b>{escape_html(service.name)}</b> ({service.duration_minutes} мин)\n\n"
         "Выберите дату:",
         reply_markup=calendar_keyboard(master_id, service_id, available_dates),
     )
@@ -156,7 +157,7 @@ async def choose_time(
 
     display_date = dt.date.fromisoformat(callback_data.date).strftime("%d.%m.%Y")
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"Услуга: <b>{data.get('service_name')}</b>\n"
+        f"Услуга: <b>{escape_html(data.get('service_name'))}</b>\n"
         f"Дата: {display_date}\n"
         f"Время: {display_time}\n\n"
         "Хотите добавить заметку для мастера?\n"
@@ -192,20 +193,20 @@ async def add_note(message: Message, state: FSMContext, session: AsyncSession) -
 
     master_repo = MasterRepository(session)
     master = await master_repo.get_by_id(data["master_id"])
-    master_name = master.display_name if master else "Мастер"
+    master_name = escape_html(master.display_name) if master else "Мастер"
 
     confirm_date = dt.date.fromisoformat(data["booking_date"]).strftime("%d.%m.%Y")
     text = (
         f"📋 <b>Подтверждение записи</b>\n\n"
         f"Мастер: {master_name}\n"
-        f"Услуга: {data.get('service_name')}\n"
+        f"Услуга: {escape_html(data.get('service_name'))}\n"
         f"Дата: {confirm_date}\n"
         f"Время: {data.get('booking_time')}\n"
         f"Цена: {price_text}\n"
         f"Депозит: {deposit_text}\n"
     )
     if note:
-        text += f"Заметка: {note}\n"
+        text += f"Заметка: {escape_html(note)}\n"
 
     from src.bot.callbacks.client import BookSlot as BS
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
@@ -313,16 +314,16 @@ async def confirm_booking(
             master_repo = MasterRepository(session)
             master = await master_repo.get_by_id(master_id)  # type: ignore[arg-type]
             if master and master.user:
-                client_name = callback.from_user.full_name or "Клиент"
+                client_name = escape_html(callback.from_user.full_name) or "Клиент"
                 notify_text = (
                     f"🔔 <b>Новая запись!</b>\n\n"
                     f"Клиент: {client_name}\n"
-                    f"Услуга: {data.get('service_name')}\n"
+                    f"Услуга: {escape_html(data.get('service_name'))}\n"
                     f"Дата: {booking_date.strftime('%d.%m.%Y')}\n"
                     f"Время: {start_time.strftime('%H:%M')}–{end_time.strftime('%H:%M')}\n"
                 )
                 if data.get("client_note"):
-                    notify_text += f"Заметка: {data['client_note']}\n"
+                    notify_text += f"Заметка: {escape_html(data['client_note'])}\n"
                 await callback.bot.send_message(  # type: ignore[union-attr]
                     chat_id=master.user.telegram_id,
                     text=notify_text,
@@ -370,8 +371,8 @@ async def back_to_services(
     ]
     kb = services_keyboard(services_data, master_id)
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"<b>{master.display_name}</b>\n"
-        f"{master.description or ''}\n\n"
+        f"<b>{escape_html(master.display_name)}</b>\n"
+        f"{escape_html(master.description) or ''}\n\n"
         "Выберите услугу для записи:",
         reply_markup=kb,
     )
@@ -397,7 +398,7 @@ async def back_to_dates(
 
     service_repo = ServiceRepository(session)
     service = await service_repo.get_by_id(service_id)
-    service_name = service.name if service else "Услуга"
+    service_name = escape_html(service.name) if service else "Услуга"
 
     available_dates = await get_available_dates(
         session, master_id, service_id, duration

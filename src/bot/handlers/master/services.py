@@ -18,6 +18,7 @@ from src.bot.keyboards.master import (
     services_list_keyboard,
 )
 from src.bot.states.master import ServiceCreation, ServiceEdit
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 router = Router()
@@ -85,7 +86,7 @@ async def service_view(
         rules_text = "\n".join(rules_lines)
 
     text = (
-        f"<b>{service.name}</b>\n\n"
+        f"<b>{escape_html(service.name)}</b>\n\n"
         f"Длительность: {service.duration_minutes} мин\n"
         f"Цена: {price_text}\n"
         f"Депозит: {deposit_text}\n\n"
@@ -152,7 +153,7 @@ async def service_delete_ask(
     ])
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"Вы уверены, что хотите удалить услугу <b>«{service.name}»</b>?\n\n"
+        f"Вы уверены, что хотите удалить услугу <b>«{escape_html(service.name)}»</b>?\n\n"
         "Это действие нельзя отменить.",
         reply_markup=kb,
     )
@@ -190,7 +191,7 @@ async def service_edit_start(
         return
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"Редактирование <b>«{service.name}»</b>\n\n"
+        f"Редактирование <b>«{escape_html(service.name)}»</b>\n\n"
         "Выберите что изменить:",
         reply_markup=service_edit_fields_keyboard(service.id),
     )
@@ -357,7 +358,7 @@ async def service_edit_apply(
             return
         await service_repo.update(service, name=text)
         await state.clear()
-        await message.answer(f"✅ Название изменено на <b>«{text}»</b>")
+        await message.answer(f"✅ Название изменено на <b>«{escape_html(text)}»</b>")
 
     elif field == "price":
         try:
@@ -412,7 +413,7 @@ async def service_edit_apply(
 
     status_text = "✅ Активна" if service.is_active else "⏸ Неактивна"
     view_text = (
-        f"<b>{service.name}</b>\n\n"
+        f"<b>{escape_html(service.name)}</b>\n\n"
         f"Длительность: {service.duration_minutes} мин\n"
         f"Цена: {price_text}\n"
         f"Депозит: {deposit_text}\n\n"
@@ -670,7 +671,7 @@ async def _confirm_service(
     await state.clear()
     await message.answer(
         f"✅ Услуга создана!\n\n"
-        f"<b>{service.name}</b>\n"
+        f"<b>{escape_html(service.name)}</b>\n"
         f"Длительность: {service.duration_minutes} мин\n"
         f"Цена: {price_text}\n"
         f"Депозит: {deposit_text}\n"

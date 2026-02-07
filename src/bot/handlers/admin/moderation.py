@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.bot.callbacks.master import ModerationAction
 from src.bot.config import settings
 from src.bot.db.repositories.master_repo import MasterRepository
+from src.bot.utils.html import escape_html
 from src.bot.keyboards.common import rejected_retry_keyboard
 from src.bot.keyboards.master import master_main_menu
 
@@ -45,7 +46,7 @@ async def approve_master(
             logger.exception("Failed to notify master %s about approval", master.id)
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"✅ Мастер <b>{master.display_name}</b> одобрен.",
+        f"✅ Мастер <b>{escape_html(master.display_name)}</b> одобрен.",
     )
     await callback.answer()
 
@@ -78,6 +79,6 @@ async def reject_master(
             logger.exception("Failed to notify master %s about rejection", master.id)
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"❌ Мастер <b>{master.display_name}</b> отклонён.",
+        f"❌ Мастер <b>{escape_html(master.display_name)}</b> отклонён.",
     )
     await callback.answer()

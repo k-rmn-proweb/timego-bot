@@ -9,14 +9,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.client import ClientBookingAction
 from src.bot.constants import BookingStatus
+from src.bot.db.models.user import User
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.services.notification_service import NotificationService
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
 
 router = Router()
+
+
+async def _get_user(session: AsyncSession, telegram_id: int) -> User | None:
+    user_repo = UserRepository(session)
+    return await user_repo.get_by_telegram_id(telegram_id)
 
 
 @router.callback_query(ClientBookingAction.filter(F.action == "list"))
@@ -69,8 +76,13 @@ async def booking_view(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
-    master_name = booking.master.display_name if booking.master else "Мастер"
-    service_name = booking.service.name if booking.service else "Услуга"
+    user = await _get_user(session, callback.from_user.id)
+    if not user or booking.client_user_id != user.id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
+    master_name = escape_html(booking.master.display_name) if booking.master else "Мастер"
+    service_name = escape_html(booking.service.name) if booking.service else "Услуга"
     price_text = format_uzs(booking.price_snapshot) if booking.price_snapshot else "—"
 
     text = (
@@ -108,6 +120,11 @@ async def booking_cancel(
     booking = await booking_repo.get_by_id(callback_data.booking_id)  # type: ignore[arg-type]
     if not booking:
         await callback.answer("Запись не найдена", show_alert=True)
+        return
+
+    user = await _get_user(session, callback.from_user.id)
+    if not user or booking.client_user_id != user.id:
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
     # Calculate refund based on cancellation rules
@@ -155,6 +172,11 @@ async def client_confirm_reschedule(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
+    user = await _get_user(session, callback.from_user.id)
+    if not user or booking.client_user_id != user.id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
     await callback.message.edit_text(  # type: ignore[union-attr]
         "✅ Отлично! Ждём вас "
         f"{booking.booking_date.strftime('%d.%m.%Y')} "
@@ -179,6 +201,11 @@ async def client_cancel_reschedule(
     booking = await booking_repo.get_by_id(callback_data.booking_id)  # type: ignore[arg-type]
     if not booking:
         await callback.answer("Запись не найдена", show_alert=True)
+        return
+
+    user = await _get_user(session, callback.from_user.id)
+    if not user or booking.client_user_id != user.id:
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
     if booking.status != BookingStatus.CONFIRMED:

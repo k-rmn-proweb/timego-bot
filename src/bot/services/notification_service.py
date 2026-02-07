@@ -10,6 +10,7 @@ from src.bot.config import settings
 from src.bot.db.models.booking import Booking
 from src.bot.db.models.master import Master
 from src.bot.keyboards.admin import moderation_keyboard
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -26,13 +27,13 @@ class NotificationService:
         """
         text = (
             f"🆕 <b>Новый мастер на модерации</b>\n\n"
-            f"Имя: {master.display_name}\n"
+            f"Имя: {escape_html(master.display_name)}\n"
             f"Slug: {master.slug}\n"
         )
         if master.description:
-            text += f"Описание: {master.description}\n"
+            text += f"Описание: {escape_html(master.description)}\n"
         if master.location:
-            text += f"Локация: {master.location}\n"
+            text += f"Локация: {escape_html(master.location)}\n"
 
         kb = moderation_keyboard(master.id)
 
@@ -60,8 +61,8 @@ class NotificationService:
         if not booking.master or not booking.master.user:
             return
         master_tg_id = booking.master.user.telegram_id
-        client_name = booking.client.first_name if booking.client else "Клиент"
-        service_name = booking.service.name if booking.service else "Услуга"
+        client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
+        service_name = escape_html(booking.service.name) if booking.service else "Услуга"
 
         text = (
             f"📅 <b>Новая запись!</b>\n\n"
@@ -84,7 +85,7 @@ class NotificationService:
         if not booking.client:
             return
         client_tg_id = booking.client.telegram_id
-        master_name = booking.master.display_name if booking.master else "Мастер"
+        master_name = escape_html(booking.master.display_name) if booking.master else "Мастер"
 
         text = (
             f"✅ <b>Запись подтверждена!</b>\n\n"
@@ -110,7 +111,7 @@ class NotificationService:
         )
 
         if cancelled_by == "client" and master_tg_id:
-            client_name = booking.client.first_name if booking.client else "Клиент"
+            client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
             text = (
                 f"❌ Клиент <b>{client_name}</b> отменил запись "
                 f"на {booking.booking_date.strftime('%d.%m.%Y')} "
@@ -122,7 +123,7 @@ class NotificationService:
                 logger.exception("Failed to notify master about cancellation")
 
         elif cancelled_by == "master" and client_tg_id:
-            master_name = booking.master.display_name if booking.master else "Мастер"
+            master_name = escape_html(booking.master.display_name) if booking.master else "Мастер"
             text = (
                 f"❌ Мастер <b>{master_name}</b> отменил вашу запись "
                 f"на {booking.booking_date.strftime('%d.%m.%Y')} "
@@ -147,8 +148,8 @@ class NotificationService:
         if not booking.client:
             return
         client_tg_id = booking.client.telegram_id
-        master_name = booking.master.display_name if booking.master else "Мастер"
-        service_name = booking.service.name if booking.service else "Услуга"
+        master_name = escape_html(booking.master.display_name) if booking.master else "Мастер"
+        service_name = escape_html(booking.service.name) if booking.service else "Услуга"
 
         text = (
             f"🔄 <b>Мастер перенёс запись</b>\n\n"
@@ -169,7 +170,7 @@ class NotificationService:
         if not booking.master or not booking.master.user:
             return
         master_tg_id = booking.master.user.telegram_id
-        client_name = booking.client.first_name if booking.client else "Клиент"
+        client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
 
         text = (
             f"✅ Клиент <b>{client_name}</b> подтвердил перенос записи "
@@ -186,7 +187,7 @@ class NotificationService:
         if not booking.master or not booking.master.user:
             return
         master_tg_id = booking.master.user.telegram_id
-        client_name = booking.client.first_name if booking.client else "Клиент"
+        client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
 
         text = (
             f"❌ Клиент <b>{client_name}</b> отменил запись после переноса "
@@ -204,7 +205,7 @@ class NotificationService:
         """Send reminder to both parties."""
         date_str = booking.booking_date.strftime("%d.%m.%Y")
         time_str = booking.start_time.strftime("%H:%M")
-        service_name = booking.service.name if booking.service else "Услуга"
+        service_name = escape_html(booking.service.name) if booking.service else "Услуга"
 
         if hours_before >= 24:
             when = "завтра"
@@ -225,7 +226,7 @@ class NotificationService:
 
         # Notify master
         if booking.master and booking.master.user:
-            client_name = booking.client.first_name if booking.client else "Клиент"
+            client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
             master_text = (
                 f"⏰ <b>Напоминание</b>\n\n"
                 f"Запись {when}:\n"

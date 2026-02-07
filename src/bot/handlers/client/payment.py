@@ -9,6 +9,8 @@ from src.bot.callbacks.client import PaymentProvider
 from src.bot.constants import BookingStatus
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
+from src.bot.db.repositories.user_repo import UserRepository
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,12 @@ async def select_provider(
     booking = await booking_repo.get_by_id(callback_data.booking_id)
     if not booking or booking.status != BookingStatus.PENDING_PAYMENT:
         await callback.answer("Запись не найдена или уже оплачена", show_alert=True)
+        return
+
+    user_repo = UserRepository(session)
+    user = await user_repo.get_by_telegram_id(callback.from_user.id)
+    if not user or booking.client_user_id != user.id:
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
     provider_label = "Click" if callback_data.provider == "click" else "Payme"
@@ -60,7 +68,7 @@ async def select_provider(
         master_repo = MasterRepository(session)
         master = await master_repo.get_by_id(booking.master_id)
         if master and master.user:
-            client_name = callback.from_user.full_name or "Клиент"
+            client_name = escape_html(callback.from_user.full_name) or "Клиент"
             notify_text = (
                 f"🔔 <b>Новая запись!</b>\n\n"
                 f"Клиент: {client_name}\n"

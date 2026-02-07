@@ -16,6 +16,7 @@ from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.master import master_main_menu
 from src.bot.states.master import BookingNote
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -102,11 +103,16 @@ async def booking_view(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
+    master = await _get_master(session, callback.from_user.id)
+    if not master or master.id != booking.master_id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
     seq_num = await booking_repo.get_master_booking_number(
         booking.master_id, booking.id,
     )
-    client_name = booking.client.first_name if booking.client else "Клиент"
-    service_name = booking.service.name if booking.service else "Услуга"
+    client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
+    service_name = escape_html(booking.service.name) if booking.service else "Услуга"
     price_text = format_uzs(booking.price_snapshot) if booking.price_snapshot else "—"
     deposit_text = format_uzs(booking.deposit_snapshot) if booking.deposit_snapshot else "—"
 
@@ -121,9 +127,9 @@ async def booking_view(
         f"Статус: {booking.status}\n"
     )
     if booking.client_note:
-        text += f"\n💬 Заметка клиента: {booking.client_note}"
+        text += f"\n💬 Заметка клиента: {escape_html(booking.client_note)}"
     if booking.master_note:
-        text += f"\n📝 Ваша заметка: {booking.master_note}"
+        text += f"\n📝 Ваша заметка: {escape_html(booking.master_note)}"
 
     actions: list[list[InlineKeyboardButton]] = []
     if booking.status == BookingStatus.CONFIRMED:
@@ -180,6 +186,11 @@ async def booking_done(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
+    master = await _get_master(session, callback.from_user.id)
+    if not master or master.id != booking.master_id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
     await booking_repo.update(booking, status=BookingStatus.COMPLETED)
     await callback.answer("Запись отмечена как выполненная!", show_alert=True)
 
@@ -197,6 +208,11 @@ async def booking_no_show(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
+    master = await _get_master(session, callback.from_user.id)
+    if not master or master.id != booking.master_id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
     await booking_repo.update(booking, status=BookingStatus.NO_SHOW)
     await callback.answer("Клиент отмечен как не пришедший. Депозит сохранён.", show_alert=True)
     await bookings_list(callback, session)
@@ -212,6 +228,11 @@ async def booking_cancel(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
+    master = await _get_master(session, callback.from_user.id)
+    if not master or master.id != booking.master_id:
+        await callback.answer("Нет доступа", show_alert=True)
+        return
+
     await booking_repo.update(
         booking,
         status=BookingStatus.CANCELLED_BY_MASTER,
@@ -221,9 +242,8 @@ async def booking_cancel(
     # Notify client about cancellation
     try:
         if booking.client:
-            master = await _get_master(session, callback.from_user.id)
-            master_name = master.display_name if master else "Мастер"
-            service_name = booking.service.name if booking.service else "Услуга"
+            master_name = escape_html(master.display_name) if master else "Мастер"
+            service_name = escape_html(booking.service.name) if booking.service else "Услуга"
             notify_text = (
                 f"❌ <b>Запись отменена мастером</b>\n\n"
                 f"Мастер: {master_name}\n"
@@ -297,6 +317,12 @@ async def booking_note_input(
     booking = await booking_repo.get_by_id(booking_id)
     if not booking:
         await message.answer("Запись не найдена.")
+        await state.clear()
+        return
+
+    master = await _get_master(session, message.from_user.id)  # type: ignore[union-attr]
+    if not master or master.id != booking.master_id:
+        await message.answer("Нет доступа.")
         await state.clear()
         return
 

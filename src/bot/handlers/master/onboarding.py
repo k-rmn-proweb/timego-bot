@@ -14,6 +14,7 @@ from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.common import confirm_back_keyboard, skip_back_keyboard
 from src.bot.services.notification_service import NotificationService
 from src.bot.states.master import MasterOnboarding
+from src.bot.utils.html import escape_html
 
 router = Router()
 
@@ -58,7 +59,7 @@ async def process_name(message: Message, state: FSMContext) -> None:
     await state.update_data(display_name=name)
     await state.set_state(MasterOnboarding.waiting_for_avatar)
     await message.answer(
-        f"Имя: <b>{name}</b>\n\n"
+        f"Имя: <b>{escape_html(name)}</b>\n\n"
         "Отправьте <b>фото</b> для вашего профиля или нажмите «Пропустить»:",
         reply_markup=skip_back_keyboard(),
     )

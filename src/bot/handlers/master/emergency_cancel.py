@@ -14,6 +14,7 @@ from src.bot.db.models.master import Master
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -165,7 +166,7 @@ async def emergency_preview(
         f"Записей: {len(bookings)}\n",
     ]
     for b in bookings:
-        client_name = b.client.first_name if b.client else "Клиент"
+        client_name = escape_html(b.client.first_name) if b.client else "Клиент"
         lines.append(f"{b.start_time.strftime('%H:%M')} – {client_name}")
 
     lines.append("\nВсем клиентам депозит будет возвращён автоматически")
@@ -235,7 +236,7 @@ async def emergency_execute(
 
     now = dt.datetime.now(tz=dt.timezone.utc)
     cancelled_count = 0
-    master_name = master.display_name if master else "Мастер"
+    master_name = escape_html(master.display_name) if master else "Мастер"
 
     for booking in bookings:
         await booking_repo.update(
@@ -248,7 +249,7 @@ async def emergency_execute(
         # Notify client
         try:
             if booking.client:
-                service_name = booking.service.name if booking.service else "Услуга"
+                service_name = escape_html(booking.service.name) if booking.service else "Услуга"
                 notify_text = (
                     f"❌ <b>Запись отменена мастером</b>\n\n"
                     f"Мастер: {master_name}\n"

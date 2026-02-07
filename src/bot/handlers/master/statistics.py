@@ -16,6 +16,7 @@ from src.bot.db.models.service import Service
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.master import statistics_keyboard
+from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
 
 logger = logging.getLogger(__name__)
@@ -152,12 +153,12 @@ async def _show_statistics(
         if top_bookings:
             lines.append("\n🏆 Топ услуг по записям:")
             for i, (name, cnt) in enumerate(top_bookings, 1):
-                lines.append(f"  {i}. {name} — {cnt}")
+                lines.append(f"  {i}. {escape_html(name)} — {cnt}")
 
         if top_revenue:
             lines.append("\n💎 Топ услуг по выручке:")
             for i, (name, rev) in enumerate(top_revenue, 1):
-                lines.append(f"  {i}. {name} — {format_uzs(int(rev))}")
+                lines.append(f"  {i}. {escape_html(name)} — {format_uzs(int(rev))}")
 
     await callback.message.edit_text(  # type: ignore[union-attr]
         "\n".join(lines),

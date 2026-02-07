@@ -23,6 +23,7 @@ from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.master import master_main_menu, profile_edit_keyboard, profile_view_keyboard
 from src.bot.states.master import ProfileEdit
+from src.bot.utils.html import escape_html
 
 logger = logging.getLogger(__name__)
 
@@ -123,17 +124,17 @@ async def _reverse_geocode(lat: float, lng: float) -> str | None:
 def _location_display(master: Master) -> str:
     if master.latitude and master.longitude:
         map_link = f"https://yandex.uz/maps/?pt={master.longitude},{master.latitude}&z=16"
-        label = master.location or "На карте"
+        label = escape_html(master.location) or "На карте"
         return f'<a href="{map_link}">{label}</a>'
-    return master.location or "—"
+    return escape_html(master.location) or "—"
 
 
 def _profile_text(master: Master) -> str:
     status = "✅ Активен" if master.is_active else "⏸️ Неактивен"
     return (
         f"👤 <b>Ваш профиль</b>\n\n"
-        f"<b>Имя:</b> {master.display_name}\n"
-        f"<b>Описание:</b> {master.description or '—'}\n"
+        f"<b>Имя:</b> {escape_html(master.display_name)}\n"
+        f"<b>Описание:</b> {escape_html(master.description) or '—'}\n"
         f"<b>Локация:</b> {_location_display(master)}\n"
         f"<b>Ссылка:</b> <code>t.me/{settings.bot_username}?start=m_{master.slug}</code>\n"
         f"<b>Статус:</b> {status}\n"
@@ -165,7 +166,7 @@ async def main_menu(callback: CallbackQuery, session: AsyncSession) -> None:
         return
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"<b>{master.display_name}</b>, выберите раздел:",
+        f"<b>{escape_html(master.display_name)}</b>, выберите раздел:",
         reply_markup=master_main_menu(),
     )
     await callback.answer()
@@ -202,14 +203,14 @@ async def share_link(callback: CallbackQuery, session: AsyncSession) -> None:
             f"https://yandex.uz/maps/"
             f"?pt={master.longitude},{master.latitude}&z=16"
         )
-        loc_label = master.location or "На карте"
+        loc_label = escape_html(master.location) or "На карте"
         location_line = f'📍 <a href="{map_url}">{loc_label}</a>\n\n'
     elif master.location:
-        location_line = f"📍 {master.location}\n\n"
+        location_line = f"📍 {escape_html(master.location)}\n\n"
 
     text = (
-        f"✨ <b>{master.display_name}</b>\n\n"
-        f"{master.description or ''}\n\n"
+        f"✨ <b>{escape_html(master.display_name)}</b>\n\n"
+        f"{escape_html(master.description) or ''}\n\n"
         f"{location_line}"
         f'📅 <a href="{link}">Записаться</a>'
     )
@@ -269,7 +270,7 @@ async def edit_description_start(
         )
     ]])
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"Текущее описание: {master.description or '—'}\n\n"
+        f"Текущее описание: {escape_html(master.description) or '—'}\n\n"
         "Введите новое <b>описание</b> (до 500 символов):",
         reply_markup=cancel_kb,
     )
