@@ -22,6 +22,6 @@ export const useAuthStore = create<AuthState>()(
       setAuth: (token, admin) => set({ token, admin }),
       logout: () => set({ token: null, admin: null }),
     }),
-    { name: "navbat-admin-auth" },
+    { name: "timego-admin-auth" },
   ),
 );

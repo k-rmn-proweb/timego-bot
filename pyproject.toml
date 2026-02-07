@@ -1,5 +1,5 @@
 [project]
-name = "navbat-bot"
+name = "timego-bot"
 version = "0.1.0"
 description = "Telegram bot for online booking of private masters"
 requires-python = ">=3.9"

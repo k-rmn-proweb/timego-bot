@@ -8,7 +8,7 @@ class Settings(BaseSettings):
 
     bot_token: str
     bot_username: str = "gotimego_bot"
-    database_url: str = "postgresql+asyncpg://navbat:navbat_dev@localhost:5432/navbat"
+    database_url: str = "postgresql+asyncpg://timego:timego_dev@localhost:5432/timego"
     redis_url: str = "redis://localhost:6379/0"
 
     click_provider_token: str = ""

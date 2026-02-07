@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**navbat-bot** — Telegram-бот для онлайн-записи к частным мастерам (GoTimeGo). Мастера создают профиль, добавляют услуги, настраивают расписание; клиенты записываются через deep link мастера. Оплата депозитов через Click/Payme (Узбекистан). Все цены хранятся в тийинах (1 UZS = 100 тийин).
+**timego-bot** — Telegram-бот для онлайн-записи к частным мастерам (TimeGo). Мастера создают профиль, добавляют услуги, настраивают расписание; клиенты записываются через deep link мастера. Оплата депозитов через Click/Payme (Узбекистан). Все цены хранятся в тийинах (1 UZS = 100 тийин).
 
 ## Commands
 
@@ -25,7 +25,7 @@ cd admin-frontend && npm run dev
 docker compose up -d postgres redis    # только БД и кеш
 docker compose up -d                   # всё (бот + API + admin + БД + Redis)
 
-# Миграции (Alembic, async PostgreSQL)
+# Миграции (Alembic, async PostgreSQL). Папка — migrations/ (не alembic/)
 alembic upgrade head
 alembic revision --autogenerate -m "description"
 
@@ -45,83 +45,97 @@ pytest tests/unit/test_foo.py::test_bar -v  # одна функция
 
 ## Architecture
 
-### Стек
-- **aiogram 3** — фреймворк Telegram-бота (polling, FSM, middleware, routers)
-- **SQLAlchemy 2 async** + **asyncpg** — ORM и БД (PostgreSQL)
-- **Redis** — FSM-storage (состояния пользователей между сообщениями)
-- **Alembic** — миграции БД (async engine)
-- **pydantic-settings** — конфигурация через `.env`
-- **APScheduler** — фоновый планировщик (напоминания о записях за 24ч и 1ч)
-- **aiohttp** — HTTP-клиент (геокодер Яндекс для локации мастера)
-- **FastAPI** + **uvicorn** — Admin REST API (`src/api/`)
-- **React 18** + **TypeScript** + **Vite** + **Ant Design** — Admin Frontend (`admin-frontend/`)
+### Три процесса
 
-### Точка входа и инициализация
-`src/bot/__main__.py` — создаёт `Bot`, `Dispatcher`, подключает middleware и роутеры, вызывает `seed_plans()` для создания базовых тарифов, запускает планировщик напоминаний. Порядок подключения роутеров важен: `start_router` должен быть последним (catch-all `/start`).
+1. **Bot** (`python -m src.bot`) — aiogram 3, polling, FSM + Redis, APScheduler
+2. **Admin API** (`python -m src.api`) — FastAPI + uvicorn на :8000, JWT-авторизация
+3. **Admin Frontend** (`admin-frontend/`) — React 18 + TypeScript + Vite + Ant Design на :5173 (dev) / :3001 (docker)
 
-### Слои приложения
+Бот и API **разделяют DB-модели** из `src/bot/db/`, но создают отдельные engine/session. API импортирует `create_engine`/`create_session_factory` из `src/bot/db/base.py`.
+
+### Слои бота (`src/bot/`)
 
 ```
-handlers/           → роутеры aiogram (принимают Message/CallbackQuery)
-  ├── start.py      → /start, выбор роли, deep link входа клиента, проверка is_approved
+handlers/           → роутеры aiogram (Message/CallbackQuery)
+  ├── start.py      → /start, выбор роли, deep link, проверка is_approved
   ├── admin/        → модерация мастеров (approve/reject)
-  ├── master/       → онбординг, профиль, услуги, расписание, записи, экстренная отмена, перенос записей, подписки
+  ├── master/       → онбординг, профиль, услуги, расписание, записи, экстренная отмена, перенос, подписки, статистика
   └── client/       → бронирование, мои записи, оплата
-callbacks/          → CallbackData-классы (префиксы: role, onb, mm, prf, svc, sch, exc, bm, book, cb, pay, mod, rej, emc, rsch)
-states/             → FSM StatesGroup (MasterOnboarding, ServiceCreation, ClientBooking, ...)
-keyboards/          → InlineKeyboardMarkup-билдеры (+ admin.py для модерации, common.py)
-services/           → бизнес-логика
-  ├── slot_calculator.py     → алгоритм расчёта свободных слотов (шаблоны, перерывы, исключения, ночные смены)
-  ├── notification_service.py → уведомления (new_booking, confirmed, cancellation, reminder, модерация)
-  ├── subscription_service.py → лимиты по плану (Free/Pro/Business)
-  └── scheduler.py            → фоновый планировщик (APScheduler), напоминания о записях за 24ч и 1ч
+callbacks/          → CallbackData-классы (см. таблицу префиксов ниже)
+states/             → FSM StatesGroup по ролям (master.py, client.py)
+keyboards/          → InlineKeyboardMarkup-билдеры
+services/           → бизнес-логика (слоты, уведомления, подписки, планировщик)
 db/
-  ├── base.py        → Base (DeclarativeBase), create_engine(), create_session_factory()
-  ├── models/        → ORM-модели (User, Master, Service, CancellationRule, Booking, Payment, Subscription, Schedule*)
-  └── repositories/  → CRUD-репозитории (Generic[ModelT]), получают session в конструкторе
-middlewares/db.py   → DbSessionMiddleware — создаёт session, коммитит/откатывает
+  ├── base.py       → Base (DeclarativeBase с auto id/created_at/updated_at), engine, session factory
+  ├── models/       → ORM-модели
+  └── repositories/ → CRUD через BaseRepository[ModelT], получают AsyncSession в конструктор
+middlewares/db.py   → DbSessionMiddleware — инжектит session в data["session"], auto-commit/rollback
 utils/              → deep_link, money (tiyin↔UZS), time_utils
 ```
 
+### Порядок подключения роутеров (важно!)
+
+В `__main__.py` роутеры подключаются в определённом порядке: master → admin → client → **start (последним)**. `start_router` — catch-all для `/start`, поэтому должен быть зарегистрирован после всех остальных.
+
+### Callback Data — префиксы
+
+| Prefix | Класс | Область |
+|--------|-------|---------|
+| `role` | RoleSelect | Выбор роли |
+| `mm` | MasterMenu | Главное меню мастера |
+| `onb` | OnboardingAction | Онбординг |
+| `svc` | ServiceAction | Услуги |
+| `sch` | ScheduleAction | Расписание |
+| `exc` | ExceptionAction | Исключения расписания |
+| `prf` | ProfileAction | Профиль мастера |
+| `bm` | BookingMasterAction | Записи (сторона мастера) |
+| `emc` | EmergencyCancelAction | Экстренная отмена |
+| `rsch` | RescheduleAction | Перенос записи |
+| `mst` | MasterStats | Статистика мастера |
+| `mod` | ModerationAction | Модерация |
+| `rej` | RejectedMasterAction | Повторный онбординг |
+| `book` | BookSlot | Бронирование (клиент) |
+| `pay` | PaymentProvider | Оплата |
+| `cb` | ClientBookingAction | Мои записи (клиент) |
+
 ### Ключевые бизнес-процессы
 
-**Модерация мастеров**: новый мастер после онбординга получает `is_approved=False`. `NotificationService.notify_admins_new_master()` отправляет профиль админам с кнопками approve/reject (callback prefix `mod`). После одобрения мастер получает deep link. Отклонённые мастера могут повторить онбординг (callback prefix `rej`). `start.py` проверяет `is_approved` в нескольких местах.
+**Модерация мастеров**: после онбординга `is_approved=False` → `NotificationService.notify_admins_new_master()` отправляет профиль в `ADMIN_GROUP_ID` (или каждому админу лично) с кнопками approve/reject → после одобрения мастер получает deep link. Отклонённые мастера могут повторить онбординг (`rej` prefix). `start.py` проверяет `is_approved` в нескольких местах.
 
-**Экстренная отмена** (`handlers/master/emergency_cancel.py`): мастер отменяет все записи на конкретную дату. Автоматический возврат депозитов, уведомление клиентов, инкремент `emergency_cancel_count`. Callback prefix `emc`.
+**Расчёт слотов** (`services/slot_calculator.py`): генерирует 15-минутные слоты из ScheduleTemplate, вычитает ScheduleBreak и существующие Booking, учитывает ScheduleException. Поддерживает ночные смены (22:00–06:00).
 
-**Геолокация мастера**: при онбординге мастер указывает адрес → геокодер Яндекс (`YANDEX_GEOCODER_API_KEY`) конвертирует в lat/lng.
+**Защита от двойного бронирования**: partial unique index `idx_no_overlap` на (master_id, booking_date, start_time) для активных статусов. Booking хранит `price_snapshot` / `deposit_snapshot` — снимки цены на момент бронирования.
 
-### Admin API (`src/api/`)
-Отдельный процесс FastAPI, разделяет DB-модели с ботом из `src/bot/db/`. Аутентификация: Telegram Login Widget → HMAC-SHA256 верификация → JWT (24ч). Доступ ограничен telegram_id из `settings.admin_ids`. API root_path: `/api`. Роутеры: auth, dashboard, users, masters, bookings, payments, services, subscriptions. Зависимости (DI): `get_session` — фабрика сессий, `get_current_admin` — JWT-гвард. Dev-режим: `/auth/dev-login` — вход по telegram_id без виджета (флаг `admin_dev_login`).
+**Экстренная отмена** (`handlers/master/emergency_cancel.py`): мастер отменяет все записи на дату → автовозврат депозитов, уведомление клиентов, инкремент `emergency_cancel_count`.
 
-### Admin Frontend (`admin-frontend/`)
-SPA на React + TypeScript + Ant Design. Архитектура: Feature-Sliced Design (app, pages, features, entities, shared). State management: zustand (persist в localStorage) + @tanstack/react-query. HTTP-клиент: axios с interceptors (JWT в headers, 401→logout). Страницы: Login, Dashboard, Users, Masters, MasterDetail, Bookings, Payments, Services, Subscriptions, Plans. Стили: SCSS modules. Графики: @ant-design/charts. Иконки: lucide-react. Vite dev server (порт 5173) проксирует `/api` → `localhost:8000`. Сборка: `npm run build` (tsc + vite). В docker-compose доступен на порту **3001** (nginx, проксирует `/api/` → `api:8000`).
-
-### Ключевые паттерны
-- **Repository pattern**: каждый репозиторий наследует `BaseRepository[ModelT]`, получает `AsyncSession` в конструктор. Сессия создаётся middleware и передаётся в хэндлер через `data["session"]`.
-- **Callback Data**: каждая группа действий использует свой `CallbackData`-класс с уникальным prefix. Действие определяется полем `action`.
-- **FSM**: состояния разделены по ролям (`states/master.py`, `states/client.py`). Хранилище — Redis.
-- **Deep links**: клиент заходит по ссылке `t.me/bot?start=m_{slug}`, slug уникален для мастера.
-- **Shared DB layer**: бот и API используют одни и те же модели (`src/bot/db/models/`), но создают отдельные engine/session. API импортирует `create_engine`/`create_session_factory` из `src/bot/db/base.py`.
+**Deep links**: клиент заходит `t.me/bot?start=m_{slug}` → видит профиль мастера и услуги.
 
 ### Модели данных
+
 - `User` — telegram_id + role (client/master/admin)
-- `Master` — профиль мастера (привязан к User, slug, location, lat/lng, `is_approved`, `emergency_cancel_count`)
-- `Service` — услуга мастера (цена в тийинах, длительность в минутах, депозит)
+- `Master` — профиль (slug, location, lat/lng, `is_approved`, `is_onboarded`, `emergency_cancel_count`)
+- `Service` — услуга (цена в тийинах, длительность 1–480 мин, депозит: `deposit_amount` XOR `deposit_percent` XOR null)
 - `CancellationRule` — правила отмены (hours_before → refund_percent, привязана к Service)
-- `ScheduleTemplate` / `ScheduleBreak` / `ScheduleException` — расписание мастера
-- `Booking` — запись (partial unique index idx_no_overlap для защиты от двойного бронирования)
-- `Payment` — оплата (Click/Payme)
-- `Subscription` / `SubscriptionPlan` — подписки мастеров (Free/Pro/Business)
+- `ScheduleTemplate` / `ScheduleBreak` / `ScheduleException` — расписание (day_of_week 0=Пн, 6=Вс)
+- `Booking` — запись (partial unique index, reminder flags `reminder_24h_sent`/`reminder_1h_sent`)
+- `Payment` — оплата (Click/Payme, `metadata_` JSONB для данных провайдера)
+- `Subscription` / `SubscriptionPlan` — подписки (Free/Pro/Business), `seed_plans()` при старте бота
 
 ### Константы (`src/bot/constants.py`)
+
 Enums: `UserRole`, `BookingStatus`, `PaymentStatus`, `PaymentType`, `PaymentProvider`, `SubscriptionStatus`, `BillingPeriod`. Лимиты: `FREE_MAX_SERVICES=3`, `PRO_MAX_SERVICES=10`, `FREE_MAX_BOOKINGS_PER_MONTH=20`, `PRO_MAX_BOOKINGS_PER_MONTH=100`, `UNLIMITED=-1`, `SLOT_STEP_MINUTES=15`, `PENDING_PAYMENT_EXPIRY_MINUTES=15`, `MASTER_LINK_PREFIX="m_"`. Напоминания: `REMINDER_CHECK_INTERVAL_MINUTES=5`, `REMINDER_HOURS=[24, 1]`.
 
-### Конфигурация
-Через переменные окружения (`.env`, шаблон — `.env.example`). PostgreSQL для docker-compose на порту **5433** (не стандартный 5432). Таймзона по умолчанию: `Asia/Tashkent`. Docker-compose сервисы: `bot`, `api` (:8000), `admin` (:3001), `postgres` (:5433), `redis` (:6379). Конфиг API реэкспортирует `settings` из `src/bot/config.py`. Папка миграций: `migrations/` (не `alembic/`). Ключевые переменные: `YANDEX_GEOCODER_API_KEY` (геокодер), `ADMIN_DEV_LOGIN` (dev-авторизация в админке).
+### Admin API (`src/api/`)
 
-### CI/CD
-GitHub Actions (`.github/workflows/ci.yml`): на push/PR в main → PostgreSQL 16 + Redis 7 → Python 3.12 + uv → ruff check, mypy, pytest. Docker-образы тоже используют Python 3.12 (multi-stage build, non-root user).
+Отдельный процесс FastAPI, root_path: `/api`. Аутентификация: Telegram Login Widget → HMAC-SHA256 → JWT (24ч). Доступ ограничен `settings.admin_ids`. DI: `get_session` (фабрика сессий), `get_current_admin` (JWT-гвард). Dev-режим: `/auth/dev-login` (флаг `admin_dev_login`). Роутеры: auth, dashboard, users, masters, bookings, payments, services, subscriptions.
+
+### Admin Frontend (`admin-frontend/`)
+
+Feature-Sliced Design: app → pages → features → entities → shared. State: zustand (localStorage) + @tanstack/react-query. HTTP: axios с JWT interceptor (401→logout). Vite dev server проксирует `/api` → `localhost:8000`. Docker: nginx на :3001, проксирует `/api/` → `api:8000`.
+
+### Конфигурация
+
+Через `.env` (шаблон — `.env.example`). PostgreSQL в docker-compose на порту **5433**. Таймзона по умолчанию: `Asia/Tashkent`. Конфиг API реэкспортирует `settings` из `src/bot/config.py`.
 
 ## Conventions
 
@@ -129,5 +143,7 @@ GitHub Actions (`.github/workflows/ci.yml`): на push/PR в main → PostgreSQL
 - Ruff: line-length 100, правила `E, F, I, N, W, UP, B, A, SIM`
 - mypy strict mode с pydantic plugin
 - pytest с `asyncio_mode = "auto"` — async-тесты без декораторов
-- UI-тексты на русском, прямо в коде (директории `locales/ru/`, `locales/uz/` пусты)
-- Тесты: `tests/api/` — API-тесты (httpx ASGI + per-test engine, test_auth.py + test_endpoints.py); `tests/unit/` и `tests/integration/` — структура есть, тестов пока нет
+- UI-тексты на русском, прямо в коде (директории `locales/` пусты)
+- HTML parse mode для всех сообщений бота (задан в DefaultBotProperties)
+- Сессия БД передаётся в хэндлеры через `data["session"]` (инжектится DbSessionMiddleware)
+- Каждый новый CallbackData-класс должен иметь уникальный prefix

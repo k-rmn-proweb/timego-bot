@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://navbat:navbat_dev@postgres:5432/navbat
+      DATABASE_URL: postgresql+asyncpg://timego:timego_dev@postgres:5432/timego
       REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
@@ -23,7 +23,7 @@ services:
       - "8000:8000"
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://navbat:navbat_dev@postgres:5432/navbat
+      DATABASE_URL: postgresql+asyncpg://timego:timego_dev@postgres:5432/timego
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,15 +43,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: navbat
-      POSTGRES_USER: navbat
-      POSTGRES_PASSWORD: navbat_dev
+      POSTGRES_DB: timego
+      POSTGRES_USER: timego
+      POSTGRES_PASSWORD: timego_dev
     ports:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U navbat"]
+      test: ["CMD-SHELL", "pg_isready -U timego"]
       interval: 5s
       timeout: 5s
       retries: 5

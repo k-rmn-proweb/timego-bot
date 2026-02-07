@@ -18,7 +18,7 @@ from src.api.routers import (
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="Navbat Admin API",
+        title="TimeGo Admin API",
         version="0.1.0",
         root_path="/api",
     )

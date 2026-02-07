@@ -91,7 +91,7 @@ export function LoginPage() {
   return (
     <div className={s.container}>
       <Card className={s.card}>
-        <Title level={3}>Navbat Admin</Title>
+        <Title level={3}>TimeGo Admin</Title>
         <Text type="secondary" className={s.subtitle}>
           Войдите через Telegram для доступа к админ-панели
         </Text>
