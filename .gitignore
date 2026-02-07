@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environment / secrets
+.env
+.env.local
+.env.production
+
+# Database
+*.db
+*.sqlite3
+
+# Linters / testing / type checking
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (admin-frontend)
+admin-frontend/node_modules/
+admin-frontend/dist/
+admin-frontend/tsconfig.tsbuildinfo
+
+# Claude Code
+.claude/
+
+# Misc
+next.txt
