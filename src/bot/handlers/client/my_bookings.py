@@ -127,6 +127,10 @@ async def booking_cancel(
         await callback.answer("Нет доступа", show_alert=True)
         return
 
+    if booking.status not in (BookingStatus.CONFIRMED, BookingStatus.PENDING_PAYMENT):
+        await callback.answer("Запись уже нельзя отменить", show_alert=True)
+        return
+
     # Calculate refund based on cancellation rules
     refund_percent = 0
     if booking.service and booking.service.cancellation_rules:

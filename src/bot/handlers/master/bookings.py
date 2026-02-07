@@ -18,6 +18,7 @@ from src.bot.keyboards.master import master_main_menu
 from src.bot.states.master import BookingNote
 from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
+from src.bot.utils.time_utils import today_uz
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
         return
 
     booking_repo = BookingRepository(session)
-    today = dt.date.today()
+    today = today_uz()
     bookings = await booking_repo.get_master_bookings(
         master.id, date_from=today, status=None
     )
@@ -191,6 +192,10 @@ async def booking_done(
         await callback.answer("Нет доступа", show_alert=True)
         return
 
+    if booking.status not in (BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS):
+        await callback.answer("Нельзя завершить запись в текущем статусе", show_alert=True)
+        return
+
     await booking_repo.update(booking, status=BookingStatus.COMPLETED)
     await callback.answer("Запись отмечена как выполненная!", show_alert=True)
 
@@ -213,6 +218,10 @@ async def booking_no_show(
         await callback.answer("Нет доступа", show_alert=True)
         return
 
+    if booking.status not in (BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS):
+        await callback.answer("Нельзя отметить неявку в текущем статусе", show_alert=True)
+        return
+
     await booking_repo.update(booking, status=BookingStatus.NO_SHOW)
     await callback.answer("Клиент отмечен как не пришедший. Депозит сохранён.", show_alert=True)
     await bookings_list(callback, session)
@@ -231,6 +240,12 @@ async def booking_cancel(
     master = await _get_master(session, callback.from_user.id)
     if not master or master.id != booking.master_id:
         await callback.answer("Нет доступа", show_alert=True)
+        return
+
+    if booking.status not in (
+        BookingStatus.CONFIRMED, BookingStatus.PENDING_PAYMENT, BookingStatus.IN_PROGRESS
+    ):
+        await callback.answer("Запись уже завершена или отменена", show_alert=True)
         return
 
     await booking_repo.update(

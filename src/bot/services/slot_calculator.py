@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.bot.constants import SLOT_STEP_MINUTES
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.schedule_repo import ScheduleExceptionRepository, ScheduleRepository
+from src.bot.utils.time_utils import today_uz
 
 
 @dataclass(frozen=True)
@@ -229,7 +230,7 @@ async def get_available_dates(
     exclude_booking_id: int | None = None,
 ) -> set[dt.date]:
     """Get dates that have at least one available slot in the next N days."""
-    today = dt.date.today()
+    today = today_uz()
     available_dates: set[dt.date] = set()
 
     for i in range(1, days_ahead + 1):

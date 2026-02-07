@@ -5,6 +5,7 @@ import re
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import OnboardingAction
@@ -224,13 +225,20 @@ async def onboarding_confirm(
             await callback.answer("Ошибка: пользователь не найден", show_alert=True)
             return
 
-        master = await master_repo.create_master(
-            user_id=user.id,
-            display_name=data["display_name"],
-            slug=slug,
-            description=data.get("description"),
-            avatar_file_id=data.get("avatar_file_id"),
-        )
+        try:
+            master = await master_repo.create_master(
+                user_id=user.id,
+                display_name=data["display_name"],
+                slug=slug,
+                description=data.get("description"),
+                avatar_file_id=data.get("avatar_file_id"),
+            )
+        except IntegrityError:
+            await session.rollback()
+            await callback.answer(
+                "Этот slug уже занят. Попробуйте другой.", show_alert=True
+            )
+            return
 
         await state.clear()
         await callback.message.edit_text(  # type: ignore[union-attr]

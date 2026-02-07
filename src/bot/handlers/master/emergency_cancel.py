@@ -16,6 +16,7 @@ from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
+from src.bot.utils.time_utils import today_uz
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ async def emergency_choose_date(callback: CallbackQuery, session: AsyncSession) 
         return
 
     booking_repo = BookingRepository(session)
-    today = dt.date.today()
+    today = today_uz()
     bookings = await booking_repo.get_master_bookings(master.id, date_from=today)
 
     active_statuses = {

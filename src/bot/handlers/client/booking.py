@@ -50,6 +50,10 @@ async def choose_service(
         await callback.answer("Услуга не найдена", show_alert=True)
         return
 
+    if service.master_id != master_id:
+        await callback.answer("Услуга не найдена", show_alert=True)
+        return
+
     await state.set_state(ClientBooking.choosing_date)
     await state.update_data(
         master_id=master_id,

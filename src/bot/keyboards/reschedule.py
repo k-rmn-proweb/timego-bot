@@ -6,6 +6,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from src.bot.callbacks.client import ClientBookingAction
 from src.bot.callbacks.master import RescheduleAction
+from src.bot.utils.time_utils import today_uz
 
 WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 MONTHS_RU = [
@@ -20,7 +21,7 @@ def reschedule_calendar_kb(
     days: int = 14,
 ) -> InlineKeyboardMarkup:
     """Calendar keyboard for reschedule date selection."""
-    today = dt.date.today()
+    today = today_uz()
     buttons: list[list[InlineKeyboardButton]] = []
     row: list[InlineKeyboardButton] = []
 

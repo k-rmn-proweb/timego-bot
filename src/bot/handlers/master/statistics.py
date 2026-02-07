@@ -18,6 +18,7 @@ from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.master import statistics_keyboard
 from src.bot.utils.html import escape_html
 from src.bot.utils.money import format_uzs
+from src.bot.utils.time_utils import today_uz
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
 
 def _date_filter(period: str) -> dt.date | None:
     """Return the earliest booking_date to include, or None for all time."""
-    today = dt.date.today()
+    today = today_uz()
     if period == "week":
         return today - dt.timedelta(days=6)
     if period == "month":

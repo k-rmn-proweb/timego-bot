@@ -4,6 +4,7 @@ import datetime as dt
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from src.bot.callbacks.client import BookSlot, PaymentProvider
+from src.bot.utils.time_utils import today_uz
 
 WEEKDAYS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 MONTHS_RU = [
@@ -38,7 +39,7 @@ def calendar_keyboard(
     days: int = 14,
 ) -> InlineKeyboardMarkup:
     """Build date selection keyboard for next N days."""
-    today = dt.date.today()
+    today = today_uz()
     buttons: list[list[InlineKeyboardButton]] = []
     row: list[InlineKeyboardButton] = []
 

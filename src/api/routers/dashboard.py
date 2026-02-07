@@ -12,6 +12,7 @@ from src.bot.db.models.booking import Booking
 from src.bot.db.models.master import Master
 from src.bot.db.models.payment import Payment
 from src.bot.db.models.user import User
+from src.bot.utils.time_utils import today_uz
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -26,7 +27,7 @@ async def get_dashboard_stats(
     _admin: int = Depends(get_current_admin),
     session: AsyncSession = Depends(get_session),
 ) -> DashboardTrends:
-    today = dt.date.today()
+    today = today_uz()
     month_start = today.replace(day=1)
 
     # Run all count queries
