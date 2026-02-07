@@ -5,6 +5,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import MasterMenu, ServiceAction
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.service_repo import ServiceRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -22,7 +23,7 @@ from src.bot.utils.money import format_uzs
 router = Router()
 
 
-async def _get_master(session: AsyncSession, telegram_id: int):  # type: ignore[no-untyped-def]
+async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     user_repo = UserRepository(session)
     user = await user_repo.get_by_telegram_id(telegram_id)
     if not user:
@@ -333,8 +334,13 @@ async def service_edit_apply(
     service_id = data.get("edit_service_id")
     field = data.get("edit_field")
 
+    if not service_id:
+        await message.answer("Ошибка: услуга не выбрана.")
+        await state.clear()
+        return
+
     service_repo = ServiceRepository(session)
-    service = await service_repo.get_by_id(service_id)
+    service = await service_repo.get_by_id(int(service_id))
     if not service:
         await message.answer("Услуга не найдена.")
         await state.clear()
@@ -548,7 +554,7 @@ async def service_price(message: Message, state: FSMContext) -> None:
 
     if price > 0:
         await message.answer(
-            f"Цена: {format_uzs(price_tiyin) if price_tiyin else 'Не указана'}\n\n"  # type: ignore[arg-type]
+            f"Цена: {format_uzs(price_tiyin) if price_tiyin else 'Не указана'}\n\n"
             "Введите сумму <b>депозита</b> в UZS или 0 (без депозита):",
             reply_markup=service_creation_nav(back_action="back_to_price"),
         )

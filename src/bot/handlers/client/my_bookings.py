@@ -39,7 +39,7 @@ async def my_bookings_list(callback: CallbackQuery, session: AsyncSession) -> No
 
     buttons: list[list[InlineKeyboardButton]] = []
     for b in bookings[:10]:
-        master_name = b.master.display_name if b.master else "Мастер"  # type: ignore[union-attr]
+        master_name = b.master.display_name if b.master else "Мастер"
         service_name = b.service.name if b.service else ""
         text = (
             f"{b.booking_date.strftime('%d.%m')} {b.start_time.strftime('%H:%M')} "
@@ -69,7 +69,7 @@ async def booking_view(
         await callback.answer("Запись не найдена", show_alert=True)
         return
 
-    master_name = booking.master.display_name if booking.master else "Мастер"  # type: ignore[union-attr]
+    master_name = booking.master.display_name if booking.master else "Мастер"
     service_name = booking.service.name if booking.service else "Услуга"
     price_text = format_uzs(booking.price_snapshot) if booking.price_snapshot else "—"
 

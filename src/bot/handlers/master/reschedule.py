@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import BookingMasterAction, RescheduleAction
 from src.bot.constants import BookingStatus
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 
-async def _get_master(session: AsyncSession, telegram_id: int):  # type: ignore[no-untyped-def]
+async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     user_repo = UserRepository(session)
     user = await user_repo.get_by_telegram_id(telegram_id)
     if not user:
@@ -110,7 +111,10 @@ async def reschedule_choose_date(
         await callback.answer("Сессия истекла, начните заново", show_alert=True)
         return
 
-    date_str = callback_data.date  # type: ignore[arg-type]
+    date_str = callback_data.date
+    if not date_str:
+        await callback.answer("Дата не указана", show_alert=True)
+        return
     target_date = dt.date.fromisoformat(date_str)
 
     slots = await get_available_slots(
@@ -148,8 +152,11 @@ async def reschedule_choose_time(
         await callback.answer("Сессия истекла, начните заново", show_alert=True)
         return
 
-    date_str = callback_data.date  # type: ignore[arg-type]
-    time_str = callback_data.time  # type: ignore[arg-type]
+    date_str = callback_data.date
+    time_str = callback_data.time
+    if not date_str or not time_str:
+        await callback.answer("Данные не указаны", show_alert=True)
+        return
     target_date = dt.date.fromisoformat(date_str)
     start_time = dt.time(hour=int(time_str[:2]), minute=int(time_str[2:]))
     duration = data["duration"]
@@ -187,8 +194,11 @@ async def reschedule_confirm(
         await callback.answer("Сессия истекла, начните заново", show_alert=True)
         return
 
-    date_str = callback_data.date  # type: ignore[arg-type]
-    time_str = callback_data.time  # type: ignore[arg-type]
+    date_str = callback_data.date
+    time_str = callback_data.time
+    if not date_str or not time_str:
+        await callback.answer("Данные не указаны", show_alert=True)
+        return
     target_date = dt.date.fromisoformat(date_str)
     start_time = dt.time(hour=int(time_str[:2]), minute=int(time_str[2:]))
     duration = data["duration"]

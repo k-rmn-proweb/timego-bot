@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.bot.callbacks.master import MasterMenu, MasterStats
 from src.bot.constants import BookingStatus
 from src.bot.db.models.booking import Booking
+from src.bot.db.models.master import Master
 from src.bot.db.models.service import Service
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -30,7 +31,7 @@ _PERIOD_TITLES = {
 }
 
 
-async def _get_master(session: AsyncSession, telegram_id: int):  # type: ignore[no-untyped-def]
+async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     user_repo = UserRepository(session)
     user = await user_repo.get_by_telegram_id(telegram_id)
     if not user:
@@ -89,7 +90,7 @@ async def _show_statistics(
     total = (await session.execute(total_q)).scalar() or 0
     completed = (await session.execute(completed_q)).scalar() or 0
     cancelled = (await session.execute(cancelled_q)).scalar() or 0
-    revenue: int = (await session.execute(revenue_q)).scalar() or 0  # type: ignore[assignment]
+    revenue: int = (await session.execute(revenue_q)).scalar() or 0
     unique_clients = (await session.execute(clients_q)).scalar() or 0
 
     if total == 0:

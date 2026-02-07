@@ -238,7 +238,8 @@ async def onboarding_confirm(
             "Модерация не займёт много времени.",
         )
 
-        notifier = NotificationService(callback.bot)
-        await notifier.notify_admins_new_master(master)
+        if callback.bot:
+            notifier = NotificationService(callback.bot)
+            await notifier.notify_admins_new_master(master)
 
     await callback.answer()

@@ -30,28 +30,43 @@ git clone <repo-url> && cd timego-bot
 cp .env.example .env
 # Заполнить BOT_TOKEN, ADMIN_IDS и другие переменные
 
-# 3a. Запуск через Docker (всё сразу)
-docker compose up -d
+# 3. Создать виртуальное окружение и установить зависимости
+pip install uv
+uv venv .venv
+source .venv/bin/activate          # macOS/Linux
+uv pip install ".[dev]"
+```
 
-# 3b. Или локальная разработка:
-# Поднять БД и Redis
+### Локальная разработка
+
+Для разработки нужны 3 процесса: PostgreSQL + Redis (в Docker), бот и API (локально).
+
+```bash
+# 1. Поднять БД и Redis
 docker compose up -d postgres redis
 
-# Установить зависимости
-pip install uv
-uv pip install --system ".[dev]"
+# 2. Применить миграции
+python -m alembic upgrade head
 
-# Применить миграции
-alembic upgrade head
-
-# Запустить бота
+# 3. Запустить бота (терминал 1)
+source .venv/bin/activate
 python -m src.bot
 
-# Запустить Admin API (отдельный терминал)
-python -m src.api
+# 4. Запустить Admin API (терминал 2)
+source .venv/bin/activate
+python -m src.api                  # FastAPI на http://localhost:8000
 
-# Запустить Admin Frontend (отдельный терминал)
-cd admin-frontend && npm install && npm run dev
+# 5. Запустить Admin Frontend (терминал 3, опционально)
+cd admin-frontend && npm install && npm run dev   # Vite на http://localhost:5173
+```
+
+> **Важно:** бот и API — отдельные процессы, запускаются в разных терминалах.
+> В каждом терминале нужно активировать venv: `source .venv/bin/activate`
+
+### Запуск через Docker (всё сразу)
+
+```bash
+docker compose up -d               # бот + API + админка + БД + Redis
 ```
 
 ## Конфигурация
@@ -129,12 +144,14 @@ src/
 
 ## Разработка
 
+Все команды запускать из активированного venv (`source .venv/bin/activate`).
+
 ```bash
 # Линтер
 ruff check src/ tests/
 ruff check --fix src/ tests/
 
-# Типы
+# Проверка типов
 mypy src/
 
 # Тесты
@@ -143,8 +160,8 @@ pytest tests/api/ -v       # API-тесты
 pytest tests/unit/ -v      # Unit-тесты
 
 # Миграции
-alembic upgrade head
-alembic revision --autogenerate -m "description"
+python -m alembic upgrade head
+python -m alembic revision --autogenerate -m "description"
 ```
 
 ## Docker

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import RejectedMasterAction, RoleSelect
 from src.bot.constants import UserRole
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.service_repo import ServiceRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -21,7 +22,7 @@ from src.bot.utils.money import format_uzs
 router = Router()
 
 
-def _format_location(master) -> str:  # type: ignore[no-untyped-def]
+def _format_location(master: Master) -> str:
     if not master.location:
         return ""
     if master.latitude and master.longitude:
@@ -37,11 +38,13 @@ async def cmd_start_deep_link(
     """Handle /start with deep link payload."""
     payload = command.args
     if not payload:
-        return await cmd_start(message, session)
+        await cmd_start(message, session)
+        return
 
     parsed = parse_deep_link(payload)
     if parsed is None:
-        return await cmd_start(message, session)
+        await cmd_start(message, session)
+        return
 
     link_type, slug = parsed
     if link_type == "master":
@@ -109,6 +112,7 @@ async def cmd_start_deep_link(
             return
 
     await cmd_start(message, session)
+    return
 
 
 @router.message(CommandStart())

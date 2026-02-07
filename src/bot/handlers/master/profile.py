@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import MasterMenu, ProfileAction
 from src.bot.config import settings
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
 from src.bot.keyboards.master import master_main_menu, profile_edit_keyboard, profile_view_keyboard
@@ -30,7 +31,9 @@ router = Router()
 CANCEL_TEXT = "❌ Отмена"
 
 
-async def _get_master(callback: CallbackQuery, session: AsyncSession):  # type: ignore[no-untyped-def]
+async def _get_master(
+    callback: CallbackQuery, session: AsyncSession,
+) -> tuple[MasterRepository | None, Master | None]:
     if not callback.from_user:
         return None, None
     user_repo = UserRepository(session)
@@ -46,7 +49,9 @@ async def _get_master(callback: CallbackQuery, session: AsyncSession):  # type: 
     return master_repo, master
 
 
-async def _get_master_from_message(message: Message, session: AsyncSession):  # type: ignore[no-untyped-def]
+async def _get_master_from_message(
+    message: Message, session: AsyncSession,
+) -> tuple[MasterRepository | None, Master | None]:
     if not message.from_user:
         return None, None
     user_repo = UserRepository(session)
@@ -108,13 +113,14 @@ async def _reverse_geocode(lat: float, lng: float) -> str | None:
                 parts = [p for p in (city, district, street, house) if p]
                 if parts:
                     return ", ".join(parts)
-                return meta.get("formatted")
+                formatted: str | None = meta.get("formatted")
+                return formatted
     except Exception:
         logger.exception("Reverse geocoding failed")
     return None
 
 
-def _location_display(master) -> str:  # type: ignore[no-untyped-def]
+def _location_display(master: Master) -> str:
     if master.latitude and master.longitude:
         map_link = f"https://yandex.uz/maps/?pt={master.longitude},{master.latitude}&z=16"
         label = master.location or "На карте"
@@ -122,7 +128,7 @@ def _location_display(master) -> str:  # type: ignore[no-untyped-def]
     return master.location or "—"
 
 
-def _profile_text(master) -> str:  # type: ignore[no-untyped-def]
+def _profile_text(master: Master) -> str:
     status = "✅ Активен" if master.is_active else "⏸️ Неактивен"
     return (
         f"👤 <b>Ваш профиль</b>\n\n"
@@ -134,7 +140,7 @@ def _profile_text(master) -> str:  # type: ignore[no-untyped-def]
     )
 
 
-def _profile_kb(master):  # type: ignore[no-untyped-def]
+def _profile_kb(master: Master) -> InlineKeyboardMarkup:
     return profile_view_keyboard()
 
 

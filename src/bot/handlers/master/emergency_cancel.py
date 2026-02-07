@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import EmergencyCancelAction, MasterMenu
 from src.bot.constants import BookingStatus
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -29,7 +30,7 @@ def _format_date_ru(d: dt.date) -> str:
     return f"{d.day} {MONTHS_RU_FULL[d.month]}"
 
 
-async def _get_master(session: AsyncSession, telegram_id: int):  # type: ignore[no-untyped-def]
+async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     user_repo = UserRepository(session)
     user = await user_repo.get_by_telegram_id(telegram_id)
     if not user:
@@ -100,13 +101,13 @@ async def emergency_choose_date(callback: CallbackQuery, session: AsyncSession) 
     active_bookings = [b for b in bookings if b.status in active_statuses]
 
     if not active_bookings:
-        buttons = [[InlineKeyboardButton(
+        no_bookings_buttons = [[InlineKeyboardButton(
             text="↩️ Назад",
             callback_data=MasterMenu(action="emergency_cancel").pack(),
         )]]
         await callback.message.edit_text(  # type: ignore[union-attr]
             "📅 Нет предстоящих записей.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=no_bookings_buttons),
         )
         await callback.answer()
         return

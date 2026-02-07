@@ -5,7 +5,7 @@ import logging
 from typing import Callable
 
 from aiogram import Bot
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.schedulers.asyncio import AsyncIOScheduler  # type: ignore[import-untyped]
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.constants import REMINDER_CHECK_INTERVAL_MINUTES, REMINDER_HOURS

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import BookingMasterAction, MasterMenu
 from src.bot.constants import BookingStatus
+from src.bot.db.models.master import Master
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -22,7 +23,7 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 
-async def _get_master(session: AsyncSession, telegram_id: int):  # type: ignore[no-untyped-def]
+async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     user_repo = UserRepository(session)
     user = await user_repo.get_by_telegram_id(telegram_id)
     if not user:
@@ -54,12 +55,13 @@ async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
 
     buttons: list[list[InlineKeyboardButton]] = []
     for b in bookings[:10]:
-        status_icon = {
+        status_icons: dict[str, str] = {
             BookingStatus.CONFIRMED: "✅",
             BookingStatus.PENDING_PAYMENT: "⏳",
             BookingStatus.IN_PROGRESS: "🔄",
             BookingStatus.COMPLETED: "✔️",
-        }.get(b.status, "❓")
+        }
+        status_icon = status_icons.get(b.status, "❓")
 
         client_name = b.client.first_name if b.client else "Клиент"
         text = (

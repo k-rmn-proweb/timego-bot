@@ -14,7 +14,7 @@ class PlanRead(BaseModel):
     price_yearly: int | None
     max_services: int
     max_bookings_per_month: int
-    features: dict | None
+    features: dict[str, bool] | None
     is_active: bool
 
     class Config:

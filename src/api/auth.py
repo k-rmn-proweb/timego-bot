@@ -37,7 +37,8 @@ def verify_telegram_login(data: dict[str, str], bot_token: str) -> bool:
 def create_access_token(telegram_id: int) -> str:
     expire = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRE_HOURS)
     payload = {"sub": str(telegram_id), "exp": expire}
-    return jwt.encode(payload, settings.admin_jwt_secret, algorithm=ALGORITHM)
+    encoded: str = jwt.encode(payload, settings.admin_jwt_secret, algorithm=ALGORITHM)
+    return encoded
 
 
 def decode_access_token(token: str) -> int | None:

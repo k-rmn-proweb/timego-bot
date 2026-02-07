@@ -18,7 +18,7 @@ class SubscriptionPlan(Base):
     price_yearly: Mapped[Optional[int]] = mapped_column(BigInteger)
     max_services: Mapped[int] = mapped_column(Integer, nullable=False)  # -1 = unlimited
     max_bookings_per_month: Mapped[int] = mapped_column(Integer, nullable=False)  # -1 = unlimited
-    features: Mapped[Optional[dict]] = mapped_column(JSONB)
+    features: Mapped[Optional[dict[str, bool]]] = mapped_column(JSONB)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     subscriptions: Mapped[list["Subscription"]] = relationship(
