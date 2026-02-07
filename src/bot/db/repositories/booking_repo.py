@@ -127,6 +127,21 @@ class BookingRepository(BaseRepository[Booking]):
         )
         return result.scalar_one()
 
+    async def count_active_for_service(self, service_id: int) -> int:
+        """Count active bookings for a service."""
+        active_statuses = [
+            BookingStatus.CONFIRMED,
+            BookingStatus.IN_PROGRESS,
+            BookingStatus.PENDING_PAYMENT,
+        ]
+        result = await self.session.execute(
+            select(func.count(Booking.id)).where(
+                Booking.service_id == service_id,
+                Booking.status.in_(active_statuses),
+            )
+        )
+        return result.scalar_one()
+
     async def get_master_booking_number(self, master_id: int, booking_id: int) -> int:
         """Get sequential booking number within a master's bookings."""
         result = await self.session.execute(

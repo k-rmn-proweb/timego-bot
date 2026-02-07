@@ -39,8 +39,13 @@ def master_main_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def profile_view_keyboard() -> InlineKeyboardMarkup:
+def profile_view_keyboard(is_active: bool = True) -> InlineKeyboardMarkup:
+    toggle_text = "⏸ Деактивировать профиль" if is_active else "▶️ Активировать профиль"
     buttons: list[list[InlineKeyboardButton]] = []
+    buttons.append([InlineKeyboardButton(
+        text=toggle_text,
+        callback_data=ProfileAction(action="toggle_active").pack(),
+    )])
     buttons.append([InlineKeyboardButton(
         text="🔗 Поделиться ссылкой",
         callback_data=ProfileAction(action="share_link").pack(),
@@ -192,6 +197,9 @@ def duration_keyboard(
             row = []
     if row:
         buttons.append(row)
+    buttons.append([InlineKeyboardButton(
+        text="✏️ Другое", callback_data="dur_custom"
+    )])
     nav_row: list[InlineKeyboardButton] = []
     if back_action:
         nav_row.append(InlineKeyboardButton(

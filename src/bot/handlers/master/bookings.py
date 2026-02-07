@@ -9,7 +9,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import BookingMasterAction, MasterMenu
-from src.bot.constants import BookingStatus
+from src.bot.constants import BOOKING_STATUS_LABELS, BookingStatus
+from src.bot.db.models.booking import Booking
 from src.bot.db.models.master import Master
 from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
@@ -34,13 +35,90 @@ async def _get_master(session: AsyncSession, telegram_id: int) -> Master | None:
     return await master_repo.get_by_user_id(user.id)
 
 
-@router.callback_query(MasterMenu.filter(F.action == "bookings"))
-async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
-    master = await _get_master(session, callback.from_user.id)
-    if not master:
-        await callback.answer("Вы не зарегистрированы как мастер", show_alert=True)
-        return
+def _booking_view_text(booking: Booking, seq_num: int) -> str:
+    client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
+    service_name = escape_html(booking.service.name) if booking.service else "Услуга"
+    price_text = format_uzs(booking.price_snapshot) if booking.price_snapshot else "—"
+    deposit_text = format_uzs(booking.deposit_snapshot) if booking.deposit_snapshot else "—"
 
+    text = (
+        f"📋 <b>Запись #{seq_num}</b>\n\n"
+        f"Клиент: {client_name}\n"
+        f"Услуга: {service_name}\n"
+        f"Дата: {booking.booking_date.strftime('%d.%m.%Y')}\n"
+        f"Время: {booking.start_time.strftime('%H:%M')}-{booking.end_time.strftime('%H:%M')}\n"
+        f"Цена: {price_text}\n"
+        f"Депозит: {deposit_text}\n"
+        f"Статус: {BOOKING_STATUS_LABELS.get(booking.status, booking.status)}\n"
+    )
+    if booking.client_note:
+        text += f"\n💬 Заметка клиента: {escape_html(booking.client_note)}"
+    if booking.master_note:
+        text += f"\n📝 Ваша заметка: {escape_html(booking.master_note)}"
+    return text
+
+
+def _booking_view_kb(booking: Booking) -> InlineKeyboardMarkup:
+    actions: list[list[InlineKeyboardButton]] = []
+    if booking.status == BookingStatus.CONFIRMED:
+        actions.append([
+            InlineKeyboardButton(
+                text="✅ Выполнено",
+                callback_data=BookingMasterAction(action="done", booking_id=booking.id).pack(),
+            ),
+            InlineKeyboardButton(
+                text="🚫 Не пришёл",
+                callback_data=BookingMasterAction(
+                    action="no_show", booking_id=booking.id
+                ).pack(),
+            ),
+        ])
+        actions.append([
+            InlineKeyboardButton(
+                text="🔄 Перенести",
+                callback_data=BookingMasterAction(
+                    action="reschedule", booking_id=booking.id
+                ).pack(),
+            ),
+            InlineKeyboardButton(
+                text="❌ Отменить",
+                callback_data=BookingMasterAction(
+                    action="cancel", booking_id=booking.id
+                ).pack(),
+            ),
+        ])
+
+    note_label = "📝 Изменить заметку" if booking.master_note else "📝 Заметка"
+    actions.append([
+        InlineKeyboardButton(
+            text=note_label,
+            callback_data=BookingMasterAction(
+                action="note", booking_id=booking.id
+            ).pack(),
+        ),
+    ])
+
+    actions.append([
+        InlineKeyboardButton(
+            text="⬅️ Назад", callback_data=MasterMenu(action="bookings").pack()
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=actions)
+
+
+PAGE_SIZE = 10
+
+_STATUS_ICONS: dict[str, str] = {
+    BookingStatus.CONFIRMED: "✅",
+    BookingStatus.PENDING_PAYMENT: "⏳",
+    BookingStatus.IN_PROGRESS: "🔄",
+    BookingStatus.COMPLETED: "✔️",
+}
+
+
+async def _show_bookings_page(
+    callback: CallbackQuery, session: AsyncSession, master: Master, page: int
+) -> None:
     booking_repo = BookingRepository(session)
     today = today_uz()
     bookings = await booking_repo.get_master_bookings(
@@ -55,16 +133,14 @@ async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
         await callback.answer()
         return
 
-    buttons: list[list[InlineKeyboardButton]] = []
-    for b in bookings[:10]:
-        status_icons: dict[str, str] = {
-            BookingStatus.CONFIRMED: "✅",
-            BookingStatus.PENDING_PAYMENT: "⏳",
-            BookingStatus.IN_PROGRESS: "🔄",
-            BookingStatus.COMPLETED: "✔️",
-        }
-        status_icon = status_icons.get(b.status, "❓")
+    total = len(bookings)
+    total_pages = (total + PAGE_SIZE - 1) // PAGE_SIZE
+    page = max(0, min(page, total_pages - 1))
+    page_bookings = bookings[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
 
+    buttons: list[list[InlineKeyboardButton]] = []
+    for b in page_bookings:
+        status_icon = _STATUS_ICONS.get(b.status, "❓")
         client_name = b.client.first_name if b.client else "Клиент"
         text = (
             f"{status_icon} {b.booking_date.strftime('%d.%m')} "
@@ -79,6 +155,28 @@ async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
             )
         ])
 
+    if total_pages > 1:
+        nav_row: list[InlineKeyboardButton] = []
+        if page > 0:
+            nav_row.append(InlineKeyboardButton(
+                text="⬅️",
+                callback_data=BookingMasterAction(
+                    action="list", page=page - 1
+                ).pack(),
+            ))
+        nav_row.append(InlineKeyboardButton(
+            text=f"📄 {page + 1}/{total_pages}",
+            callback_data="noop",
+        ))
+        if page < total_pages - 1:
+            nav_row.append(InlineKeyboardButton(
+                text="➡️",
+                callback_data=BookingMasterAction(
+                    action="list", page=page + 1
+                ).pack(),
+            ))
+        buttons.append(nav_row)
+
     buttons.append([
         InlineKeyboardButton(text="⬅️ Меню", callback_data=MasterMenu(action="main").pack())
     ])
@@ -88,6 +186,26 @@ async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
     await callback.answer()
+
+
+@router.callback_query(MasterMenu.filter(F.action == "bookings"))
+async def bookings_list(callback: CallbackQuery, session: AsyncSession) -> None:
+    master = await _get_master(session, callback.from_user.id)
+    if not master:
+        await callback.answer("Вы не зарегистрированы как мастер", show_alert=True)
+        return
+    await _show_bookings_page(callback, session, master, page=0)
+
+
+@router.callback_query(BookingMasterAction.filter(F.action == "list"))
+async def bookings_page(
+    callback: CallbackQuery, callback_data: BookingMasterAction, session: AsyncSession
+) -> None:
+    master = await _get_master(session, callback.from_user.id)
+    if not master:
+        await callback.answer("Вы не зарегистрированы как мастер", show_alert=True)
+        return
+    await _show_bookings_page(callback, session, master, page=callback_data.page)
 
 
 @router.callback_query(BookingMasterAction.filter(F.action == "view"))
@@ -112,67 +230,10 @@ async def booking_view(
     seq_num = await booking_repo.get_master_booking_number(
         booking.master_id, booking.id,
     )
-    client_name = escape_html(booking.client.first_name) if booking.client else "Клиент"
-    service_name = escape_html(booking.service.name) if booking.service else "Услуга"
-    price_text = format_uzs(booking.price_snapshot) if booking.price_snapshot else "—"
-    deposit_text = format_uzs(booking.deposit_snapshot) if booking.deposit_snapshot else "—"
-
-    text = (
-        f"📋 <b>Запись #{seq_num}</b>\n\n"
-        f"Клиент: {client_name}\n"
-        f"Услуга: {service_name}\n"
-        f"Дата: {booking.booking_date.strftime('%d.%m.%Y')}\n"
-        f"Время: {booking.start_time.strftime('%H:%M')}-{booking.end_time.strftime('%H:%M')}\n"
-        f"Цена: {price_text}\n"
-        f"Депозит: {deposit_text}\n"
-        f"Статус: {booking.status}\n"
-    )
-    if booking.client_note:
-        text += f"\n💬 Заметка клиента: {escape_html(booking.client_note)}"
-    if booking.master_note:
-        text += f"\n📝 Ваша заметка: {escape_html(booking.master_note)}"
-
-    actions: list[list[InlineKeyboardButton]] = []
-    if booking.status == BookingStatus.CONFIRMED:
-        actions.append([
-            InlineKeyboardButton(
-                text="✅ Выполнено",
-                callback_data=BookingMasterAction(action="done", booking_id=booking.id).pack(),
-            ),
-            InlineKeyboardButton(
-                text="🚫 Не пришёл",
-                callback_data=BookingMasterAction(action="no_show", booking_id=booking.id).pack(),
-            ),
-        ])
-        actions.append([
-            InlineKeyboardButton(
-                text="🔄 Перенести",
-                callback_data=BookingMasterAction(
-                    action="reschedule", booking_id=booking.id
-                ).pack(),
-            ),
-            InlineKeyboardButton(
-                text="❌ Отменить",
-                callback_data=BookingMasterAction(action="cancel", booking_id=booking.id).pack(),
-            ),
-        ])
-
-    note_label = "📝 Изменить заметку" if booking.master_note else "📝 Заметка"
-    actions.append([
-        InlineKeyboardButton(
-            text=note_label,
-            callback_data=BookingMasterAction(
-                action="note", booking_id=booking.id
-            ).pack(),
-        ),
-    ])
-
-    actions.append([
-        InlineKeyboardButton(text="⬅️ Назад", callback_data=MasterMenu(action="bookings").pack())
-    ])
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        text, reply_markup=InlineKeyboardMarkup(inline_keyboard=actions)
+        _booking_view_text(booking, seq_num),
+        reply_markup=_booking_view_kb(booking),
     )
     await callback.answer()
 
@@ -343,4 +404,7 @@ async def booking_note_input(
 
     await booking_repo.update(booking, master_note=note)
     await state.clear()
-    await message.answer("✅ Заметка сохранена.", reply_markup=master_main_menu())
+
+    seq_num = await booking_repo.get_master_booking_number(booking.master_id, booking.id)
+    text = "✅ Заметка сохранена.\n\n" + _booking_view_text(booking, seq_num)
+    await message.answer(text, reply_markup=_booking_view_kb(booking))

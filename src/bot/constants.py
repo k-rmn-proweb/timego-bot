@@ -25,6 +25,18 @@ class BookingStatus(StrEnum):
     EXPIRED = "expired"
 
 
+BOOKING_STATUS_LABELS: dict[str, str] = {
+    BookingStatus.PENDING_PAYMENT: "⏳ Ожидает оплаты",
+    BookingStatus.CONFIRMED: "✅ Подтверждена",
+    BookingStatus.IN_PROGRESS: "🔄 В процессе",
+    BookingStatus.COMPLETED: "✔️ Выполнена",
+    BookingStatus.CANCELLED_BY_CLIENT: "❌ Отменена клиентом",
+    BookingStatus.CANCELLED_BY_MASTER: "❌ Отменена мастером",
+    BookingStatus.NO_SHOW: "🚫 Неявка",
+    BookingStatus.EXPIRED: "⏰ Истекла",
+}
+
+
 class PaymentType(StrEnum):
     DEPOSIT = "deposit"
     SUBSCRIPTION = "subscription"

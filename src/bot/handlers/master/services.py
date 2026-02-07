@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bot.callbacks.master import MasterMenu, ServiceAction
 from src.bot.db.models.master import Master
+from src.bot.db.repositories.booking_repo import BookingRepository
 from src.bot.db.repositories.master_repo import MasterRepository
 from src.bot.db.repositories.service_repo import ServiceRepository
 from src.bot.db.repositories.user_repo import UserRepository
@@ -133,7 +134,12 @@ async def service_delete_ask(
         await callback.answer("Услуга не найдена", show_alert=True)
         return
 
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    booking_repo = BookingRepository(session)
+    active_count = await booking_repo.count_active_for_service(service.id)
+
+    warning = ""
+    if active_count > 0:
+        warning = f"\n\n⚠️ У этой услуги {active_count} активных записей!"
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [
@@ -153,7 +159,8 @@ async def service_delete_ask(
     ])
 
     await callback.message.edit_text(  # type: ignore[union-attr]
-        f"Вы уверены, что хотите удалить услугу <b>«{escape_html(service.name)}»</b>?\n\n"
+        f"Вы уверены, что хотите удалить услугу "
+        f"<b>«{escape_html(service.name)}»</b>?{warning}\n\n"
         "Это действие нельзя отменить.",
         reply_markup=kb,
     )
@@ -305,7 +312,18 @@ async def service_edit_duration_apply(
         await callback.answer()
         return
 
-    duration = int(callback.data.split("_")[1])  # type: ignore[union-attr]
+    raw = callback.data.split("_", 1)[1]  # type: ignore[union-attr]
+    if raw == "custom":
+        service_id = data["edit_service_id"]
+        await state.update_data(edit_field="duration_custom")
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            "Введите <b>длительность</b> в минутах (от 1 до 480):",
+            reply_markup=_edit_cancel_kb(service_id),
+        )
+        await callback.answer()
+        return
+
+    duration = int(raw)
     service_repo = ServiceRepository(session)
     service = await service_repo.get_by_id(data["edit_service_id"])
     if not service:
@@ -389,6 +407,19 @@ async def service_edit_apply(
         await state.clear()
         deposit_display = format_uzs(deposit_tiyin) if deposit_tiyin else "Нет"
         await message.answer(f"✅ Депозит изменён: {deposit_display}")
+
+    elif field == "duration_custom":
+        try:
+            duration = int(text)
+        except ValueError:
+            await message.answer("Введите число (длительность в минутах от 1 до 480):")
+            return
+        if duration < 1 or duration > 480:
+            await message.answer("Длительность должна быть от 1 до 480 минут:")
+            return
+        await service_repo.update(service, duration_minutes=duration)
+        await state.clear()
+        await message.answer(f"✅ Длительность изменена на {duration} мин!")
 
     else:
         await state.clear()
@@ -522,7 +553,16 @@ async def service_name(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(ServiceCreation.waiting_for_duration, F.data.startswith("dur_"))
 async def service_duration(callback: CallbackQuery, state: FSMContext) -> None:
-    duration = int(callback.data.split("_")[1])  # type: ignore[union-attr]
+    raw = callback.data.split("_", 1)[1]  # type: ignore[union-attr]
+    if raw == "custom":
+        await callback.message.edit_text(  # type: ignore[union-attr]
+            "Введите <b>длительность</b> в минутах (от 1 до 480):",
+            reply_markup=service_creation_nav(back_action="back_to_duration"),
+        )
+        await callback.answer()
+        return
+
+    duration = int(raw)
     await state.update_data(duration_minutes=duration)
     await state.set_state(ServiceCreation.waiting_for_price)
     await callback.message.edit_text(  # type: ignore[union-attr]
@@ -531,6 +571,28 @@ async def service_duration(callback: CallbackQuery, state: FSMContext) -> None:
         reply_markup=service_creation_nav(back_action="back_to_duration"),
     )
     await callback.answer()
+
+
+@router.message(ServiceCreation.waiting_for_duration)
+async def service_duration_text(message: Message, state: FSMContext) -> None:
+    if not message.text:
+        return
+    try:
+        duration = int(message.text.strip())
+    except ValueError:
+        await message.answer("Введите число (длительность в минутах от 1 до 480):")
+        return
+    if duration < 1 or duration > 480:
+        await message.answer("Длительность должна быть от 1 до 480 минут:")
+        return
+
+    await state.update_data(duration_minutes=duration)
+    await state.set_state(ServiceCreation.waiting_for_price)
+    await message.answer(
+        f"Длительность: {duration} мин\n\n"
+        "Введите <b>цену</b> в UZS (только число) или отправьте 0 чтобы не указывать:",
+        reply_markup=service_creation_nav(back_action="back_to_duration"),
+    )
 
 
 # --- Service price ---

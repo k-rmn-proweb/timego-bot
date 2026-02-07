@@ -36,8 +36,9 @@ class ProfileAction(CallbackData, prefix="prf"):
 
 
 class BookingMasterAction(CallbackData, prefix="bm"):
-    action: str  # "view", "done", "no_show", "cancel", "reschedule", "note"
+    action: str  # "view", "done", "no_show", "cancel", "reschedule", "note", "list"
     booking_id: int | None = None
+    page: int = 0
 
 
 class EmergencyCancelAction(CallbackData, prefix="emc"):

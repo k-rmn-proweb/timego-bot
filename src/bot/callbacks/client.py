@@ -16,5 +16,6 @@ class PaymentProvider(CallbackData, prefix="pay"):
 
 
 class ClientBookingAction(CallbackData, prefix="cb"):
-    action: str  # "list", "view", "cancel", "reschedule"
+    action: str  # "list", "view", "cancel", "confirm_cancel", "reschedule"
     booking_id: int | None = None
+    page: int = 0

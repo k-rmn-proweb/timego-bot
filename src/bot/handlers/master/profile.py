@@ -142,7 +142,7 @@ def _profile_text(master: Master) -> str:
 
 
 def _profile_kb(master: Master) -> InlineKeyboardMarkup:
-    return profile_view_keyboard()
+    return profile_view_keyboard(is_active=master.is_active)
 
 
 def _location_keyboard() -> ReplyKeyboardMarkup:
@@ -248,6 +248,26 @@ async def profile_back(callback: CallbackQuery, state: FSMContext, session: Asyn
         disable_web_page_preview=True,
     )
     await callback.answer()
+
+
+# --- Toggle active ---
+
+
+@router.callback_query(ProfileAction.filter(F.action == "toggle_active"))
+async def toggle_active(callback: CallbackQuery, session: AsyncSession) -> None:
+    master_repo, master = await _get_master(callback, session)
+    if not master_repo or not master:
+        return
+
+    await master_repo.update(master, is_active=not master.is_active)
+    status = "активирован" if master.is_active else "деактивирован"
+    await callback.answer(f"Профиль {status}!", show_alert=True)
+
+    await callback.message.edit_text(  # type: ignore[union-attr]
+        _profile_text(master),
+        reply_markup=_profile_kb(master),
+        disable_web_page_preview=True,
+    )
 
 
 # --- Edit description ---
